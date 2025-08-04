@@ -1,0 +1,60 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Funções auxiliares
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    function hasValidAccessKey() {
+      return request.resource.data.accessKey == 'check-in-app-access';
+    }
+    
+    function isAdminDev() {
+      return isAuthenticated() && 
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin-dev';
+    }
+    
+    function isAdminSys() {
+      return isAuthenticated() && 
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin-sys';
+    }
+    
+    function isAdmin() {
+      return isAdminDev() || isAdminSys();
+    }
+    
+    // Regras para usuários
+    match /users/{userId} {
+      allow read: if isAuthenticated();
+      allow create: if isAdminDev() || isAdminSys();
+      allow update, delete: if isAdminDev();
+    }
+    
+    // Regras para vistorias
+    match /vistorias/{vistoriaId} {
+      allow read: if isAuthenticated();
+      allow write: if isAuthenticated() || hasValidAccessKey();
+    }
+    
+    // Regras para seções de formulário
+    match /secoes/{secaoId} {
+      allow read: if isAuthenticated();
+      allow write: if isAdmin();
+    }
+    
+    // Regras para perguntas de formulário
+    match /perguntas/{perguntaId} {
+      allow read: if isAuthenticated();
+      allow write: if isAdmin();
+    }
+    
+    // Regras para gestores responsáveis
+    match /gestores/{gestorId} {
+      allow read: if isAuthenticated();
+      allow write: if isAdmin();
+    }
+  }
+}

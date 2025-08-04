@@ -1,0 +1,49 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Funções auxiliares
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    function isAdminDev() {
+      return isAuthenticated() && 
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin-dev';
+    }
+    
+    function isAdminSys() {
+      return isAuthenticated() && 
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin-sys';
+    }
+    
+    function canCreateUserWithRole(role) {
+      // admin-dev pode criar qualquer tipo de usuário
+      if (isAdminDev()) {
+        return true;
+      }
+      // admin-sys pode criar apenas user-app
+      if (isAdminSys() && role == 'user-app') {
+        return true;
+      }
+      return false;
+    }
+    
+    // Regras para usuários
+    match /users/{userId} {
+      allow read: if isAuthenticated();
+      allow create: if canCreateUserWithRole(request.resource.data.role);
+      allow update: if (isAdminDev() || 
+                       (isAdminSys() && resource.data.role == 'user-app' && 
+                        request.resource.data.role == 'user-app'));
+      allow delete: if isAdminDev();
+    }
+    
+    // Regras para vistorias
+    match /vistorias/{vistoriaId} {
+      allow read: if isAuthenticated();
+      allow write: if isAuthenticated();
+    }
+  }
+}
